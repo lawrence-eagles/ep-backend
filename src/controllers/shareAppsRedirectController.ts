@@ -33,20 +33,20 @@ function normalizeUserAgent(
   return undefined;
 }
 
-function getCookieOptions(req: Request) {
-  const forwardedProto = req.get("x-forwarded-proto");
+// function getCookieOptions(req: Request) {
+//   const forwardedProto = req.get("x-forwarded-proto");
 
-  const isHttps =
-    req.secure ||
-    forwardedProto?.split(",")[0].trim().toLowerCase() === "https";
+//   const isHttps =
+//     req.secure ||
+//     forwardedProto?.split(",")[0].trim().toLowerCase() === "https";
 
-  return {
-    httpOnly: true,
-    path: "/",
-    sameSite: isHttps ? ("none" as const) : ("lax" as const),
-    secure: isHttps,
-  };
-}
+//   return {
+//     httpOnly: true,
+//     path: "/",
+//     sameSite: isHttps ? ("none" as const) : ("lax" as const),
+//     secure: isHttps,
+//   };
+// }
 
 // ─────────────────────────────────────────────
 // 🚀 CONTROLLER (PRODUCTION HARDENED)
@@ -136,12 +136,12 @@ export const shareAppsRedirectControllerVersionOne = async (
     }
 
     // ─────────────────────────────────────────
-    // 🍪 ATTRIBUTION COOKIE
+    // 🍪 ATTRIBUTION COOKIE IS NOT IMPLEMENTED FOR VERSION ONE.
     // ─────────────────────────────────────────
-    res.cookie("sid", shareId, {
-      ...getCookieOptions(req),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // res.cookie("sid", shareId, {
+    //   ...getCookieOptions(req),
+    //   maxAge: 7 * 24 * 60 * 60 * 1000,
+    // });
 
     // ─────────────────────────────────────────
     // 🔁 FINAL REDIRECT
