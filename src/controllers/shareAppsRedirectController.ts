@@ -136,12 +136,12 @@ export const shareAppsRedirectControllerVersionOne = async (
     }
 
     // ─────────────────────────────────────────
-    // 🍪 ATTRIBUTION COOKIE
+    // 🍪 ATTRIBUTION COOKIE IS NOT IMPLEMENTED FOR VERSION ONE.
     // ─────────────────────────────────────────
-    res.cookie("sid", shareId, {
-      ...getCookieOptions(req),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // res.cookie("sid", shareId, {
+    //   ...getCookieOptions(req),
+    //   maxAge: 7 * 24 * 60 * 60 * 1000,
+    // });
 
     // ─────────────────────────────────────────
     // 🔁 FINAL REDIRECT
