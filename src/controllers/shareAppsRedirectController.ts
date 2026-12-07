@@ -33,20 +33,20 @@ function normalizeUserAgent(
   return undefined;
 }
 
-function getCookieOptions(req: Request) {
-  const forwardedProto = req.get("x-forwarded-proto");
+// function getCookieOptions(req: Request) {
+//   const forwardedProto = req.get("x-forwarded-proto");
 
-  const isHttps =
-    req.secure ||
-    forwardedProto?.split(",")[0].trim().toLowerCase() === "https";
+//   const isHttps =
+//     req.secure ||
+//     forwardedProto?.split(",")[0].trim().toLowerCase() === "https";
 
-  return {
-    httpOnly: true,
-    path: "/",
-    sameSite: isHttps ? ("none" as const) : ("lax" as const),
-    secure: isHttps,
-  };
-}
+//   return {
+//     httpOnly: true,
+//     path: "/",
+//     sameSite: isHttps ? ("none" as const) : ("lax" as const),
+//     secure: isHttps,
+//   };
+// }
 
 // ─────────────────────────────────────────────
 // 🚀 CONTROLLER (PRODUCTION HARDENED)

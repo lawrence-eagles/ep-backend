@@ -1,116 +1,64 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { requireAuth } from "../middleware/requireAuth";
-import { trackConversion } from "../services/trackConversion";
 
 const router = Router();
 
 /**
- * 🔒 SAFE TRACKING WRAPPER
- * Guarantees boolean success/failure
- */
-async function trackConversionSafe(
-  shareId: string,
-  userId: string,
-  type: "signup" | "open",
-): Promise<boolean> {
-  try {
-    await trackConversion(shareId, userId, type);
-
-    // ✅ If no error thrown → success
-    return true;
-  } catch (err: any) {
-    /**
-     * ✅ Treat duplicates as success (idempotent)
-     */
-    if (
-      err?.code === "23505" || // Postgres unique violation
-      err?.message?.toLowerCase().includes("duplicate")
-    ) {
-      return true;
-    }
-
-    console.error("Conversion tracking failed:", err);
-    return false;
-  }
-}
-
-function getCookieOptions(req: Request) {
-  const proto = req.headers["x-forwarded-proto"];
-
-  const isHttps =
-    req.secure ||
-    (typeof proto === "string" && proto.split(",")[0].trim() === "https");
-
-  return {
-    httpOnly: true,
-    path: "/",
-    sameSite: isHttps ? "none" : "lax",
-    secure: isHttps,
-  } as const;
-}
-
-/**
- * 🔥 AUTH CALLBACK
- * Handles:
- * - Signup conversion
- * - Returning user open
- * - Prevents duplicate tracking
+ * AUTH CALLBACK
+ *
+ * Version One:
+ * - Confirms that the user is authenticated.
+ * - Does not track signup conversions.
+ * - Does not track returning-user opens.
+ * - Does not read or use attribution cookies.
+ * - Does not clear legacy attribution cookies.
+ *
+ * Attribution cookies are intentionally not implemented
+ * in Version One.
  */
 router.post("/", requireAuth, async (req: Request, res: Response) => {
   try {
-    // =========================
-    // 1. AUTH VALIDATION
-    // =========================
+    // =========================================
+    // 1. AUTHENTICATION VALIDATION
+    // =========================================
+
     if (!req.user) {
-      return res.status(401).json({ error: "Unauthorized user" });
+      return res.status(401).json({
+        success: false,
+        error: "Unauthorized user",
+      });
     }
+
+    // =========================================
+    // 2. AUTHENTICATED USER VALIDATION
+    // =========================================
 
     const user = req.user as {
       id: string;
-      isNewUser?: boolean;
     };
 
-    // =========================
-    // 2. GET SHARE ID FROM COOKIE
-    // =========================
-    // ✅ Validate shareId (CRITICAL FIX)
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    const shareId = req.cookies?.sid;
-
-    if (!shareId || !uuidPattern.test(shareId)) {
-      return res.json({ success: true, tracked: false });
+    if (typeof user.id !== "string" || user.id.trim().length === 0) {
+      return res.status(401).json({
+        success: false,
+        error: "Invalid authenticated user",
+      });
     }
 
-    // =========================
-    // 3. DETERMINE CONVERSION TYPE
-    // =========================
-    /**
-     * ✅ ONLY trust explicit auth signal
-     */
-    const type: "signup" | "open" = user.isNewUser === true ? "signup" : "open";
+    // =========================================
+    // 3. CONVERSION TRACKING DISABLED
+    // =========================================
 
-    // =========================
-    // 4. TRACK CONVERSION
-    // =========================
-    const tracked = await trackConversionSafe(shareId, user.id, type);
+    // Attribution cookies are not implemented in Version One.
+    // Never read req.cookies.sid or attribute conversions here.
 
-    // =========================
-    // 5. CLEAR COOKIE ONLY IF SUCCESS
-    // =========================
-    if (tracked) {
-      res.clearCookie("sid", getCookieOptions(req));
-    }
+    // =========================================
+    // 4. RESPONSE
+    // =========================================
 
-    // =========================
-    // 6. RESPONSE
-    // =========================
-    return res.json({
+    return res.status(200).json({
       success: true,
-      tracked,
-      type: tracked ? type : undefined,
+      tracked: false,
     });
   } catch (error) {
     console.error("Auth callback error:", error);
@@ -125,12 +73,12 @@ router.post("/", requireAuth, async (req: Request, res: Response) => {
 export default router;
 
 /**
- * =========================
- * 📌 CLIENT USAGE
- * =========================
+ * =========================================
+ * CLIENT USAGE
+ * =========================================
  *
  * await fetch("/api/after-auth", {
  *   method: "POST",
- *   credentials: "include", // 🔥 REQUIRED
+ *   credentials: "include",
  * });
  */
