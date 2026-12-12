@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db";
 import { comments, userHiddenComments, user } from "../../db/schema";
@@ -9,13 +9,47 @@ import { comments, userHiddenComments, user } from "../../db/schema";
 // ─────────────────────────────────────────────
 
 const querySchema = z.object({
-  cursor: z.string().optional(),
+  // An omitted cursor means the first page.
+  // An explicitly empty cursor is invalid.
+  cursor: z.string().min(1).optional(),
 
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
+// Cursor timestamps are generated in UTC with six
+// fractional digits to preserve PostgreSQL microseconds.
+const cursorTimestampSchema = z.iso.datetime({ offset: true }).refine(
+  (value) => {
+    // Only accept canonical UTC timestamps.
+    // This prevents timezone normalization from changing
+    // the supported year boundary.
+    if (!value.endsWith("Z")) {
+      return false;
+    }
+
+    const year = Number(value.slice(0, 4));
+
+    if (year < 1 || year > 9999) {
+      return false;
+    }
+
+    // Validate that JavaScript can parse the timestamp
+    // and that its normalized UTC year remains supported.
+    const date = new Date(value);
+
+    return (
+      Number.isFinite(date.getTime()) &&
+      date.getUTCFullYear() >= 1 &&
+      date.getUTCFullYear() <= 9999
+    );
+  },
+  {
+    message: "Invalid or unsupported cursor timestamp",
+  },
+);
+
 const cursorSchema = z.object({
-  createdAt: z.iso.datetime({ offset: true }),
+  createdAt: cursorTimestampSchema,
   commentId: z.uuid(),
 });
 
@@ -60,14 +94,20 @@ export const getHiddenCommentsController = async (
 
     const { cursor, limit } = parsedQuery.data;
 
+    // ─────────────────────────────────────────
+    // DECODE AND VALIDATE CURSOR
+    // ─────────────────────────────────────────
+
     let decodedCursor:
       | {
-          createdAt: Date;
+          createdAt: string;
           commentId: string;
         }
       | undefined;
 
-    if (cursor) {
+    // Only an omitted cursor represents the first page.
+    // An empty cursor has already been rejected by Zod.
+    if (cursor !== undefined) {
       try {
         const decoded = Buffer.from(cursor, "base64url").toString("utf8");
 
@@ -80,7 +120,10 @@ export const getHiddenCommentsController = async (
         }
 
         decodedCursor = {
-          createdAt: new Date(parsedCursor.data.createdAt),
+          // Keep the original timestamp string.
+          // Do not convert it to Date, because Date loses
+          // PostgreSQL microsecond precision.
+          createdAt: parsedCursor.data.createdAt,
           commentId: parsedCursor.data.commentId,
         };
       } catch {
@@ -94,16 +137,23 @@ export const getHiddenCommentsController = async (
     // BUILD CURSOR CONDITION
     // ─────────────────────────────────────────
 
+    // PostgreSQL row comparison:
+    //
+    // (created_at, comment_id) < (cursor_timestamp, cursor_id)
+    //
+    // This preserves strict descending pagination and allows
+    // PostgreSQL to use the composite index as an index bound.
+
     const cursorCondition = decodedCursor
-      ? or(
-          lt(userHiddenComments.createdAt, decodedCursor.createdAt),
-
-          and(
-            eq(userHiddenComments.createdAt, decodedCursor.createdAt),
-
-            lt(userHiddenComments.commentId, decodedCursor.commentId),
-          ),
-        )
+      ? sql`
+          (
+            ${userHiddenComments.createdAt},
+            ${userHiddenComments.commentId}
+          ) < (
+            ${decodedCursor.createdAt}::timestamptz,
+            ${decodedCursor.commentId}::uuid
+          )
+        `
       : undefined;
 
     // ─────────────────────────────────────────
@@ -119,18 +169,36 @@ export const getHiddenCommentsController = async (
         // Hidden comment metadata
         hiddenAt: userHiddenComments.createdAt,
 
-        // Comment author
+        // Lossless UTC timestamp for cursor generation.
+        // PostgreSQL formats the timestamp directly,
+        // preserving all six fractional digits.
+        cursorTimestamp: sql<string>`
+          to_char(
+            ${userHiddenComments.createdAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )
+        `.as("cursorTimestamp"),
+
+        // Comment author.
+        // LEFT JOIN preserves comments whose authors
+        // have subsequently been deleted.
         userId: user.id,
         username: user.name,
         userImage: user.image,
       })
       .from(userHiddenComments)
       .innerJoin(comments, eq(userHiddenComments.commentId, comments.id))
-      .innerJoin(user, eq(comments.userId, user.id))
+      .leftJoin(user, eq(comments.userId, user.id))
       .where(
-        cursorCondition
-          ? and(eq(userHiddenComments.userId, userId), cursorCondition)
-          : eq(userHiddenComments.userId, userId),
+        and(
+          eq(userHiddenComments.userId, userId),
+
+          // Exclude soft-deleted comments before pagination.
+          eq(comments.isDeleted, false),
+
+          // Apply the strict cursor boundary when provided.
+          cursorCondition,
+        ),
       )
       .orderBy(
         desc(userHiddenComments.createdAt),
@@ -156,11 +224,29 @@ export const getHiddenCommentsController = async (
       hasNextPage && lastItem
         ? Buffer.from(
             JSON.stringify({
-              createdAt: lastItem.hiddenAt.toISOString(),
+              // Use the lossless PostgreSQL timestamp,
+              // NOT hiddenAt.toISOString().
+              createdAt: lastItem.cursorTimestamp,
               commentId: lastItem.commentId,
             }),
           ).toString("base64url")
         : null;
+
+    // ─────────────────────────────────────────
+    // RESPONSE DATA
+    // ─────────────────────────────────────────
+
+    // Keep the internal cursorTimestamp out of the API response.
+    // Preserve the original response fields.
+    const data = items.map((item) => ({
+      commentId: item.commentId,
+      content: item.content,
+      createdAt: item.createdAt,
+      hiddenAt: item.hiddenAt,
+      userId: item.userId,
+      username: item.username,
+      userImage: item.userImage,
+    }));
 
     // ─────────────────────────────────────────
     // RESPONSE
@@ -169,7 +255,7 @@ export const getHiddenCommentsController = async (
     return res.status(200).json({
       message: "Hidden comments fetched successfully",
 
-      data: items,
+      data,
 
       pagination: {
         limit,
