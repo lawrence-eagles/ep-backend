@@ -499,11 +499,22 @@ export const userHiddenComments = pgTable(
       .defaultNow(),
   },
   (table) => [
+    // Prevent a user from hiding the same comment multiple times.
     primaryKey({
       columns: [table.userId, table.commentId],
     }),
 
+    // Efficiently find hidden-comment records by comment ID.
     index("user_hidden_comments_comment_idx").on(table.commentId),
+
+    // Efficient user-specific cursor pagination.
+    // Supports filtering by userId and ordering by
+    // createdAt DESC, commentId DESC.
+    index("user_hidden_comments_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+      table.commentId,
+    ),
   ],
 );
 
