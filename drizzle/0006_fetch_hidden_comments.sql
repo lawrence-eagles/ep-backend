@@ -1,0 +1,1 @@
+CREATE INDEX "user_hidden_comments_user_created_idx" ON "user_hidden_comments" USING btree ("user_id","created_at","comment_id");

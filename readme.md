@@ -457,10 +457,7 @@ Get better-auth user id: SELECT id, email FROM "user" WHERE email = 'you@example
 9. test eaglespress fully.
 10. migrate to railway later.
 11. Implement all necessary upgrades for horizontal scaling. ✅
-12. Nested replies: Your existing controller only fetches:
-WHERE r.parent_id = c.id
-That retrieves direct replies to root comments, not grandchildren.
-13. Endpoint for all users blocked by authenticated user id done.
+12. Endpoint for all users blocked by authenticated user id done. ✅
  -->
 
 <!--
