@@ -2,13 +2,13 @@ import { Router } from "express";
 import { requireAuth } from "../middleware/requireAuth";
 import { requireAdmin, requireModerator } from "../middleware/moderatorAuth";
 import {
-  getModerationReportsController,
-  getModerationReportController,
-  updateModerationReportController,
   getModeratorsController,
   grantModeratorController,
   revokeModeratorController,
 } from "../controllers/moderation/moderationController";
+import { getModerationReportsController } from "../controllers/moderation/moderationQueueController";
+import { getModerationReportController } from "../controllers/moderation/moderationDetailsController";
+import { updateModerationReportController } from "../controllers/moderation/moderationUpdateController";
 import { deleteModeratedCommentController } from "../controllers/moderation/softDeleteCommentController";
 import { banUserController } from "../controllers/moderation/banUserController";
 import { unbanUserController } from "../controllers/moderation/unbanUserController";
