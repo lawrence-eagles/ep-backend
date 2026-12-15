@@ -128,6 +128,10 @@ export async function fetchBannedUsersController(
 
     // -------------------------------------------------------------------------
     // Fetch one additional record to determine whether another page exists.
+    //
+    // PostgreSQL's to_json converts timestamptz into an ISO-compatible
+    // timestamp string while preserving its available fractional precision.
+    // The raw Drizzle result is therefore typed as string, not Date.
     // -------------------------------------------------------------------------
 
     const usersResult = await db.execute<{
@@ -138,8 +142,8 @@ export async function fetchBannedUsersController(
       banned_by: string | null;
       moderator_name: string | null;
       reason: string;
-      banned_at: Date;
-      expires_at: Date | null;
+      banned_at: string;
+      expires_at: string | null;
     }>(sql`
       SELECT
         u.id AS user_id,
@@ -149,7 +153,7 @@ export async function fetchBannedUsersController(
         b.banned_by,
         moderator.name AS moderator_name,
         b.reason,
-        b.banned_at,
+        to_json(b.banned_at)::jsonb #>> '{}' AS banned_at,
         b.expires_at
       FROM user_comment_bans b
       INNER JOIN "user" u
@@ -179,6 +183,9 @@ export async function fetchBannedUsersController(
 
     // -------------------------------------------------------------------------
     // Generate next cursor from the last returned record.
+    //
+    // banned_at is already a string returned by PostgreSQL.
+    // Do not convert it through Date because that would lose precision.
     // -------------------------------------------------------------------------
 
     const lastUser = users[users.length - 1];
@@ -186,7 +193,7 @@ export async function fetchBannedUsersController(
     const nextCursor =
       hasMore && lastUser
         ? encodeCursor({
-            bannedAt: lastUser.banned_at.toISOString(),
+            bannedAt: lastUser.banned_at,
             userId: lastUser.user_id,
           })
         : null;
