@@ -112,6 +112,9 @@ export async function fetchBannedUsersController(
     //
     // The compound cursor prevents duplicate or skipped records when
     // multiple users have identical banned_at timestamps.
+    //
+    // The timestamp is bound directly as timestamptz.
+    // No JavaScript Date conversion is performed.
     // -------------------------------------------------------------------------
 
     const cursorCondition = cursor
@@ -129,9 +132,12 @@ export async function fetchBannedUsersController(
     // -------------------------------------------------------------------------
     // Fetch one additional record to determine whether another page exists.
     //
-    // PostgreSQL's to_json converts timestamptz into an ISO-compatible
-    // timestamp string while preserving its available fractional precision.
-    // The raw Drizzle result is therefore typed as string, not Date.
+    // Normalize banned_at to UTC using PostgreSQL.
+    //
+    // US preserves all six fractional-second digits.
+    // The trailing Z ensures compatibility with z.iso.datetime().
+    //
+    // The returned value is a string, not a JavaScript Date.
     // -------------------------------------------------------------------------
 
     const usersResult = await db.execute<{
@@ -153,22 +159,35 @@ export async function fetchBannedUsersController(
         b.banned_by,
         moderator.name AS moderator_name,
         b.reason,
-        to_json(b.banned_at)::jsonb #>> '{}' AS banned_at,
+
+        to_char(
+          b.banned_at AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        ) AS banned_at,
+
         b.expires_at
+
       FROM user_comment_bans b
+
       INNER JOIN "user" u
         ON u.id = b.user_id
+
       LEFT JOIN "user" moderator
         ON moderator.id = b.banned_by
+
       WHERE (
         b.expires_at IS NULL
         OR b.expires_at > NOW()
       )
+
       ${searchCondition}
+
       ${cursorCondition}
+
       ORDER BY
         b.banned_at DESC,
         b.user_id DESC
+
       LIMIT ${limit + 1}
     `);
 
@@ -184,7 +203,7 @@ export async function fetchBannedUsersController(
     // -------------------------------------------------------------------------
     // Generate next cursor from the last returned record.
     //
-    // banned_at is already a string returned by PostgreSQL.
+    // banned_at is already a normalized UTC ISO timestamp string.
     // Do not convert it through Date because that would lose precision.
     // -------------------------------------------------------------------------
 
