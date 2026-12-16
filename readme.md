@@ -482,3 +482,11 @@ If an email scanner opens the verification URL first, GET /verify confirms the s
   -->
 
   <!-- Turnstile action = waitlist -->
+
+<!--
+A user should see a toast when an action is successful or unsuccessful. So a user should see a toast when the following controllers are called:
+1. updateModerationReportController
+2. banUserController
+3. unbanUserController
+4. deleteModeratedCommentController
+ -->
