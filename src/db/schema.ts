@@ -469,9 +469,18 @@ export const moderationActions = pgTable(
       table.createdAt.desc(),
     ),
 
+    index("moderation_actions_created_at_id_idx").on(
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+
     index("moderation_actions_report_idx").on(table.reportId),
 
-    index("moderation_actions_target_idx").on(table.targetType, table.targetId),
+    index("moderation_actions_target_idx").on(
+      table.targetType,
+      table.targetId,
+      table.createdAt.desc(),
+    ),
   ],
 );
 

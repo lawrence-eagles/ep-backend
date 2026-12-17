@@ -50,6 +50,13 @@
       "when": 1797074478942,
       "tag": "0006_fetch_hidden_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797459313391,
+      "tag": "0007_moderation_audit_trail",
+      "breakpoints": true
     }
   ]
 }
