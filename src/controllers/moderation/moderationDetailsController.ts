@@ -111,25 +111,75 @@ export const getModerationReportController = async (
           });
         }
 
+        // ─────────────────────────────────────
+        // 3A. FETCH REPORTED COMMENT
+        // ─────────────────────────────────────
+
         const [comment] = await db
           .select()
           .from(comments)
           .where(eq(comments.id, parsedTargetId.data))
           .limit(1);
 
+        if (!comment) {
+          return res.status(200).json({
+            report,
+            target: null,
+            targetAvailable: false,
+            message: "The reported comment or reply no longer exists.",
+          });
+        }
+
+        // ─────────────────────────────────────
+        // 3B. FETCH COMMENT AUTHOR
+        // ─────────────────────────────────────
+
+        const [commentAuthor] = comment.userId
+          ? await db
+              .select({
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                image: user.image,
+              })
+              .from(user)
+              .where(eq(user.id, comment.userId))
+              .limit(1)
+          : [];
+
+        // ─────────────────────────────────────
+        // 3C. FETCH ASSOCIATED POST
+        // ─────────────────────────────────────
+
+        const [associatedPost] = await db
+          .select()
+          .from(posts)
+          .where(eq(posts.id, comment.postId))
+          .limit(1);
+
+        // ─────────────────────────────────────
+        // 3D. RETURN COMPLETE REPORT DETAILS
+        // ─────────────────────────────────────
+
         return res.status(200).json({
           report,
-          target: comment
-            ? {
-                type: "comment",
-                data: comment,
-                isReply: comment.parentId !== null,
-              }
-            : null,
-          targetAvailable: Boolean(comment),
-          message: comment
-            ? "Report and reported comment retrieved successfully."
-            : "The reported comment or reply no longer exists.",
+
+          target: {
+            type: "comment",
+
+            data: comment,
+
+            isReply: comment.parentId !== null,
+
+            author: commentAuthor ?? null,
+
+            post: associatedPost ?? null,
+          },
+
+          targetAvailable: true,
+
+          message:
+            "Report, reported comment, comment author and associated post retrieved successfully.",
         });
       }
 
