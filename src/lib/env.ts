@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 // For Better auth Ids validation
-const userId = z.string().regex(/^[A-Za-z0-9]{32}$/);
+export const userId = z.string().trim().min(1).max(128);
 
-export const parseIds = (val: string) =>
-  val
+export function parseIds(value: string): string[] {
+  return value
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
+}
 
 const envSchema = z.object({
   NODE_ENV: z
@@ -46,14 +47,15 @@ const envSchema = z.object({
   TURNSTILE_SECRET_KEY: z.string().min(1),
   MODERATOR_ADMIN_USER_IDS: z
     .string()
+    .optional()
     .refine(
-      (val) => parseIds(val).every((id) => userId.safeParse(id).success),
+      (val) =>
+        !val || parseIds(val).every((id) => userId.safeParse(id).success),
       {
         message:
           "MODERATOR_ADMIN_USER_IDS must be comma-separated Better Auth user IDs",
       },
-    )
-    .optional(),
+    ),
   //   CLERK_PUBLISHABLE_KEY: z.string().min(1),
   //   CLERK_WEBHOOK_SECRET: z.string().optional(),
   //   POLAR_ACCESS_TOKEN: z.string().optional(),
