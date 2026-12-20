@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// Real Better Auth user IDs validation.
+// export const userId = z.string().trim().regex(/^[A-Za-z0-9]+$/).min(1).max(128);
+
 // For Better auth Ids validation
 export const userId = z.string().trim().min(1).max(128);
 
