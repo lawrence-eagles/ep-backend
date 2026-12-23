@@ -43,7 +43,7 @@ router.delete("/comments/:commentId", deleteModeratedCommentController);
 
 router.post("/users/:userId/ban", banUserController);
 
-router.post("/users/:userId/unban", unbanUserController);
+router.delete("/users/:userId/unban", unbanUserController);
 
 router.get("/banned-users", fetchBannedUsersController);
 
