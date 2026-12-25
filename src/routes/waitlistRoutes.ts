@@ -8,7 +8,7 @@ import {
   adminListSubscribers,
   adminWaitlistStats,
   adminExportSubscribers,
-} from "../controllers/waitlistController";
+} from "../controllers/waitlist/waitlistController";
 import { requireAuth } from "../middleware/requireAuth";
 import { requireModerator } from "../middleware/moderatorAuth";
 import { waitlistRateLimit } from "../middleware/waitlistRateLimit";

@@ -3,18 +3,18 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 
-import { db } from "../db";
-import { waitlistSubscribers } from "../db/schema";
-import { getEnv } from "../lib/env";
+import { db } from "../../db";
+import { waitlistSubscribers } from "../../db/schema";
+import { getEnv } from "../../lib/env";
 
 import {
   subscribeToWaitlist,
   resendWaitlistVerification,
   verifyWaitlistEmail,
   unsubscribeFromWaitlist,
-} from "../services/waitlist/waitlistService";
+} from "../../services/waitlist/waitlistService";
 
-import { verifyWaitlistTurnstile } from "../services/waitlist/waitlistTurnstile";
+import { verifyWaitlistTurnstile } from "../../services/waitlist/waitlistTurnstile";
 
 const env = getEnv();
 
