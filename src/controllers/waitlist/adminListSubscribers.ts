@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, lt, or, type SQL } from "drizzle-orm";
 
 import { db } from "../../db";
 import { waitlistSubscribers } from "../../db/schema";
@@ -12,13 +12,66 @@ import { logWaitlistError } from "./waitlistController";
 // ─────────────────────────────────────────────
 
 const adminListSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
+
   status: z
     .enum(["pending", "confirmed", "unsubscribed", "bounced"])
     .optional(),
+
   search: z.string().trim().max(254).optional(),
+
+  cursor: z.string().max(512).optional(),
 });
+
+const cursorPayloadSchema = z.object({
+  createdAt: z.iso.datetime({ offset: true }),
+  id: z.uuid(),
+});
+
+type SubscriberCursor = z.infer<typeof cursorPayloadSchema>;
+
+// ─────────────────────────────────────────────
+// 🔐 CURSOR HELPERS
+// ─────────────────────────────────────────────
+
+function encodeCursor(cursor: SubscriberCursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+}
+
+function decodeCursor(cursor: string): SubscriberCursor | null {
+  try {
+    const decoded = Buffer.from(cursor, "base64url").toString("utf8");
+
+    // Reject malformed or non-canonical Base64URL input.
+    if (Buffer.from(decoded, "utf8").toString("base64url") !== cursor) {
+      return null;
+    }
+
+    const parsed = JSON.parse(decoded);
+    const result = cursorPayloadSchema.safeParse(parsed);
+
+    if (!result.success) {
+      return null;
+    }
+
+    const date = new Date(result.data.createdAt);
+
+    if (!Number.isFinite(date.getTime())) {
+      return null;
+    }
+
+    return {
+      createdAt: date.toISOString(),
+      id: result.data.id,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────
+// 📋 LIST SUBSCRIBERS
+// ─────────────────────────────────────────────
 
 export async function adminListSubscribers(req: Request, res: Response) {
   const parsed = adminListSchema.safeParse(req.query);
@@ -29,59 +82,101 @@ export async function adminListSubscribers(req: Request, res: Response) {
     });
   }
 
-  const { page, limit, status, search } = parsed.data;
+  const { limit, status, search, cursor: rawCursor } = parsed.data;
+
+  // Validate cursor.
+  let cursor: SubscriberCursor | null = null;
+
+  if (rawCursor) {
+    cursor = decodeCursor(rawCursor);
+
+    if (!cursor) {
+      return res.status(400).json({
+        error: "Invalid pagination cursor.",
+      });
+    }
+  }
 
   const filters: SQL[] = [];
 
+  // Status filter.
   if (status) {
     filters.push(eq(waitlistSubscribers.status, status));
   }
 
+  // Email search.
   if (search) {
-    filters.push(ilike(waitlistSubscribers.email, `%${search}%`));
+    const escaped = search.replace(/[\\%_]/g, "\\$&");
+
+    filters.push(ilike(waitlistSubscribers.email, `%${escaped}%`));
+  }
+
+  // Composite cursor pagination.
+  //
+  // Results are ordered by:
+  // 1. createdAt DESC
+  // 2. id DESC
+  //
+  // The next page contains records strictly older than the cursor.
+  if (cursor) {
+    const cursorDate = new Date(cursor.createdAt);
+
+    filters.push(
+      or(
+        lt(waitlistSubscribers.createdAt, cursorDate),
+        and(
+          eq(waitlistSubscribers.createdAt, cursorDate),
+          lt(waitlistSubscribers.id, cursor.id),
+        ),
+      )!,
+    );
   }
 
   const where = filters.length ? and(...filters) : undefined;
 
   try {
-    const [subscribers, totalResult] = await Promise.all([
-      db
-        .select({
-          id: waitlistSubscribers.id,
-          email: waitlistSubscribers.email,
-          status: waitlistSubscribers.status,
-          source: waitlistSubscribers.source,
-          consentAt: waitlistSubscribers.consentAt,
-          confirmedAt: waitlistSubscribers.confirmedAt,
-          unsubscribedAt: waitlistSubscribers.unsubscribedAt,
-          createdAt: waitlistSubscribers.createdAt,
-        })
-        .from(waitlistSubscribers)
-        .where(where)
-        .orderBy(
-          desc(waitlistSubscribers.createdAt),
-          desc(waitlistSubscribers.id),
-        )
-        .limit(limit)
-        .offset((page - 1) * limit),
+    // Fetch one extra record to determine whether another page exists.
+    const subscribers = await db
+      .select({
+        id: waitlistSubscribers.id,
+        email: waitlistSubscribers.email,
+        status: waitlistSubscribers.status,
+        source: waitlistSubscribers.source,
+        consentAt: waitlistSubscribers.consentAt,
+        confirmedAt: waitlistSubscribers.confirmedAt,
+        unsubscribedAt: waitlistSubscribers.unsubscribedAt,
+        createdAt: waitlistSubscribers.createdAt,
+      })
+      .from(waitlistSubscribers)
+      .where(where)
+      .orderBy(
+        desc(waitlistSubscribers.createdAt),
+        desc(waitlistSubscribers.id),
+      )
+      .limit(limit + 1);
 
-      db
-        .select({
-          count: sql<number>`count(*)::int`,
-        })
-        .from(waitlistSubscribers)
-        .where(where),
-    ]);
+    const hasMore = subscribers.length > limit;
 
-    const total = totalResult[0]?.count ?? 0;
+    // Remove the extra record used to determine hasMore.
+    const data = hasMore ? subscribers.slice(0, limit) : subscribers;
+
+    // Generate the next cursor from the last returned record.
+    const lastSubscriber = data[data.length - 1];
+
+    const nextCursor =
+      hasMore && lastSubscriber
+        ? encodeCursor({
+            createdAt: lastSubscriber.createdAt.toISOString(),
+            id: lastSubscriber.id,
+          })
+        : null;
 
     return res.status(200).json({
-      data: subscribers,
+      data,
       pagination: {
-        page,
         limit,
-        total,
-        totalPages: Math.ceil(total / limit),
+        hasMore,
+        nextCursor,
       },
     });
   } catch (error) {
