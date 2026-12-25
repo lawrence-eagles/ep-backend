@@ -5,10 +5,11 @@ import {
   verify,
   unsubscribe,
   statusCheck,
-  adminListSubscribers,
-  adminWaitlistStats,
-  adminExportSubscribers,
 } from "../controllers/waitlist/waitlistController";
+import { adminListSubscribers } from "../controllers/waitlist/adminListSubscribers";
+import { adminWaitlistStats } from "../controllers/waitlist/adminWaitlistStats";
+import { adminExportSubscribers } from "../controllers/waitlist/adminExportSubscribers";
+
 import { requireAuth } from "../middleware/requireAuth";
 import { requireModerator } from "../middleware/moderatorAuth";
 import { waitlistRateLimit } from "../middleware/waitlistRateLimit";
