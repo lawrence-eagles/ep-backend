@@ -32,7 +32,8 @@ type WaitlistOperation =
   | "unsubscribe"
   | "admin_list_subscribers"
   | "admin_stats"
-  | "admin_export_subscribers";
+  | "admin_export_subscribers"
+  | "admin_get_subscriber";
 
 function getSafeDatabaseErrorCode(error: unknown): string {
   let current: unknown = error;
