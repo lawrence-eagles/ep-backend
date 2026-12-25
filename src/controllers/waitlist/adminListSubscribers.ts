@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { and, desc, eq, ilike, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { db } from "../../db";
 import { waitlistSubscribers } from "../../db/schema";
@@ -24,7 +24,7 @@ const adminListSchema = z.object({
 });
 
 const cursorPayloadSchema = z.object({
-  createdAt: z.iso.datetime({ offset: true }),
+  createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
   id: z.uuid(),
 });
 
@@ -54,16 +54,7 @@ function decodeCursor(cursor: string): SubscriberCursor | null {
       return null;
     }
 
-    const date = new Date(result.data.createdAt);
-
-    if (!Number.isFinite(date.getTime())) {
-      return null;
-    }
-
-    return {
-      createdAt: date.toISOString(),
-      id: result.data.id,
-    };
+    return result.data;
   } catch {
     return null;
   }
@@ -117,15 +108,20 @@ export async function adminListSubscribers(req: Request, res: Response) {
   // 1. createdAt DESC
   // 2. id DESC
   //
-  // The next page contains records strictly older than the cursor.
+  // Preserve the full PostgreSQL timestamp precision (microseconds)
+  // when comparing against the cursor.
   if (cursor) {
-    const cursorDate = new Date(cursor.createdAt);
-
     filters.push(
       or(
-        lt(waitlistSubscribers.createdAt, cursorDate),
+        lt(
+          waitlistSubscribers.createdAt,
+          sql`(${cursor.createdAt}::timestamptz)`,
+        ),
         and(
-          eq(waitlistSubscribers.createdAt, cursorDate),
+          eq(
+            waitlistSubscribers.createdAt,
+            sql`(${cursor.createdAt}::timestamptz)`,
+          ),
           lt(waitlistSubscribers.id, cursor.id),
         ),
       )!,
@@ -136,6 +132,8 @@ export async function adminListSubscribers(req: Request, res: Response) {
 
   try {
     // Fetch one extra record to determine whether another page exists.
+    // Return createdAt as text with six fractional digits to preserve
+    // PostgreSQL microsecond precision.
     const subscribers = await db
       .select({
         id: waitlistSubscribers.id,
@@ -145,7 +143,10 @@ export async function adminListSubscribers(req: Request, res: Response) {
         consentAt: waitlistSubscribers.consentAt,
         confirmedAt: waitlistSubscribers.confirmedAt,
         unsubscribedAt: waitlistSubscribers.unsubscribedAt,
-        createdAt: waitlistSubscribers.createdAt,
+        createdAt: sql<string>`to_char(
+          ${waitlistSubscribers.createdAt} AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        )`.as("created_at"),
       })
       .from(waitlistSubscribers)
       .where(where)
@@ -161,12 +162,13 @@ export async function adminListSubscribers(req: Request, res: Response) {
     const data = hasMore ? subscribers.slice(0, limit) : subscribers;
 
     // Generate the next cursor from the last returned record.
+    // createdAt is already a full-precision timestamp string.
     const lastSubscriber = data[data.length - 1];
 
     const nextCursor =
       hasMore && lastSubscriber
         ? encodeCursor({
-            createdAt: lastSubscriber.createdAt.toISOString(),
+            createdAt: lastSubscriber.createdAt,
             id: lastSubscriber.id,
           })
         : null;
