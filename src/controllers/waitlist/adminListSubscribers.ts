@@ -34,6 +34,55 @@ type SubscriberCursor = z.infer<typeof cursorPayloadSchema>;
 // 🔐 CURSOR HELPERS
 // ─────────────────────────────────────────────
 
+function isValidTimestamp(value: string): boolean {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/.exec(value);
+
+  if (!match) {
+    return false;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+
+  // Validate calendar date, including leap years.
+  if (month < 1 || month > 12) {
+    return false;
+  }
+
+  const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+
+  const daysInMonth = [
+    31,
+    isLeapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ];
+
+  if (day < 1 || day > daysInMonth[month - 1]) {
+    return false;
+  }
+
+  // Validate time components.
+  if (hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+
+  return true;
+}
+
 function encodeCursor(cursor: SubscriberCursor): string {
   return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
@@ -54,6 +103,12 @@ function decodeCursor(cursor: string): SubscriberCursor | null {
       return null;
     }
 
+    // Validate calendar and time components without Date normalization.
+    if (!isValidTimestamp(result.data.createdAt)) {
+      return null;
+    }
+
+    // Preserve the original six-digit microsecond timestamp.
     return result.data;
   } catch {
     return null;
