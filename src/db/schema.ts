@@ -286,19 +286,19 @@ export const waitlistSubscribers = pgTable(
     // -------------------------------------------------------------------------
 
     // General subscriber listing:
-    // ORDER BY created_at DESC, id DESC
+    // ORDER BY created_at DESC NULLS FIRST, id DESC NULLS FIRST
     index("waitlist_created_at_id_idx").on(
-      table.createdAt.desc(),
-      table.id.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
     ),
 
     // Status-filtered subscriber listing:
     // WHERE status = ?
-    // ORDER BY created_at DESC, id DESC
+    // ORDER BY created_at DESC NULLS FIRST, id DESC NULLS FIRST
     index("waitlist_status_created_at_id_idx").on(
       table.status,
-      table.createdAt.desc(),
-      table.id.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
     ),
 
     // -------------------------------------------------------------------------
