@@ -445,6 +445,14 @@ https://console.firebase.google.com?utm_source=chatgpt.com
 Get better-auth user id: SELECT id, email FROM "user" WHERE email = 'you@example.com';
  -->
 
+## Note for the waitlistSubscribers table index, this:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+```
+
+must be in the migration for that table implementation.
+
 <!--
 1. create new firebase key, delete old key from pc and google drive, use new key and backup it to google drive ✅
 2. create new neon db and use connection string ✅
