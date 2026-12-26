@@ -5,10 +5,12 @@ import {
   verify,
   unsubscribe,
   statusCheck,
-  adminListSubscribers,
-  adminWaitlistStats,
-  adminExportSubscribers,
-} from "../controllers/waitlistController";
+} from "../controllers/waitlist/waitlistController";
+import { adminListSubscribers } from "../controllers/waitlist/adminListSubscribers";
+import { adminWaitlistStats } from "../controllers/waitlist/adminWaitlistStats";
+import { adminExportSubscribers } from "../controllers/waitlist/adminExportSubscribers";
+import { adminGetSubscriber } from "../controllers/waitlist/adminGetSubscriber";
+
 import { requireAuth } from "../middleware/requireAuth";
 import { requireModerator } from "../middleware/moderatorAuth";
 import { waitlistRateLimit } from "../middleware/waitlistRateLimit";
@@ -42,12 +44,20 @@ router.post(
 
 router.post("/status", waitlistRateLimit("status", 10, 15 * 60), statusCheck);
 
-// Admin endpoints
+// Admin endpoints to get all subscribers
 router.get(
   "/admin/subscribers",
   requireAuth,
   requireModerator,
   adminListSubscribers,
+);
+
+// Admin endpoints to get a subscribers details
+router.get(
+  "/admin/subscribers/:subscriberId",
+  requireAuth,
+  requireModerator,
+  adminGetSubscriber,
 );
 
 router.get("/admin/stats", requireAuth, requireModerator, adminWaitlistStats);
