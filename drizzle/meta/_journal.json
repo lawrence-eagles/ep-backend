@@ -57,6 +57,13 @@
       "when": 1797459313391,
       "tag": "0007_moderation_audit_trail",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798287773682,
+      "tag": "0008_waitlist_index",
+      "breakpoints": true
     }
   ]
 }
