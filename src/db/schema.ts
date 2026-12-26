@@ -209,6 +209,10 @@ export const waitlistOutboxStatusEnum = pgEnum("waitlist_outbox_status", [
   "failed",
 ]);
 
+// -----------------------------------------------------------------------------
+// WAITLIST SUBSCRIBERS
+// -----------------------------------------------------------------------------
+
 export const waitlistSubscribers = pgTable(
   "waitlist_subscribers",
   {
@@ -220,6 +224,7 @@ export const waitlistSubscribers = pgTable(
     status: waitlistStatusEnum("status").notNull().default("pending"),
 
     verificationTokenHash: text("verification_token_hash"),
+
     verificationTokenExpiresAt: timestamp("verification_token_expires_at", {
       withTimezone: true,
     }),
@@ -230,12 +235,16 @@ export const waitlistSubscribers = pgTable(
       withTimezone: true,
     }),
 
-    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", {
+      withTimezone: true,
+    }),
+
     unsubscribedAt: timestamp("unsubscribed_at", {
       withTimezone: true,
     }),
 
     source: text("source"),
+
     consentAt: timestamp("consent_at", {
       withTimezone: true,
     }).notNull(),
@@ -253,22 +262,64 @@ export const waitlistSubscribers = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
+
   (table) => [
+    // -------------------------------------------------------------------------
+    // UNIQUE CONSTRAINTS / INDEXES
+    // -------------------------------------------------------------------------
+
+    // Prevent duplicate subscriber email addresses.
     uniqueIndex("waitlist_subscribers_email_unique").on(table.email),
-    index("waitlist_subscribers_status_created_idx").on(
-      table.status,
-      table.createdAt.desc(),
-    ),
-    index("waitlist_subscribers_created_idx").on(table.createdAt.desc()),
-    index("waitlist_subscribers_verification_expiry_idx").on(
-      table.verificationTokenExpiresAt,
-    ),
+
+    // Ensure verification token hashes are unique when present.
     uniqueIndex("waitlist_subscribers_verification_hash_unique")
       .on(table.verificationTokenHash)
       .where(sql`${table.verificationTokenHash} IS NOT NULL`),
+
+    // Ensure unsubscribe token hashes are unique when present.
     uniqueIndex("waitlist_subscribers_unsubscribe_hash_unique")
       .on(table.unsubscribeTokenHash)
       .where(sql`${table.unsubscribeTokenHash} IS NOT NULL`),
+
+    // -------------------------------------------------------------------------
+    // SUBSCRIBER LIST / CURSOR PAGINATION INDEXES
+    // -------------------------------------------------------------------------
+
+    // General subscriber listing:
+    // ORDER BY created_at DESC, id DESC
+    index("waitlist_created_at_id_idx").on(
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+
+    // Status-filtered subscriber listing:
+    // WHERE status = ?
+    // ORDER BY created_at DESC, id DESC
+    index("waitlist_status_created_at_id_idx").on(
+      table.status,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+
+    // -------------------------------------------------------------------------
+    // EMAIL SEARCH INDEX
+    // -------------------------------------------------------------------------
+
+    // Supports case-insensitive substring searches:
+    // WHERE email ILIKE '%search%'
+    index("waitlist_subscribers_email_trgm_idx").using(
+      "gin",
+      sql`${table.email} gin_trgm_ops`,
+    ),
+
+    // -------------------------------------------------------------------------
+    // VERIFICATION INDEXES
+    // -------------------------------------------------------------------------
+
+    // Supports finding subscribers with expired verification tokens.
+    index("waitlist_subscribers_verification_expiry_idx").on(
+      table.verificationTokenExpiresAt,
+    ),
   ],
 );
 
