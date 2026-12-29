@@ -45,6 +45,7 @@ app.use(
     origin: frontendOrigin,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     credentials: true,
+    exposedHeaders: ["Content-Disposition"],
   }),
 );
 

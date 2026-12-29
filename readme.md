@@ -451,7 +451,7 @@ Get better-auth user id: SELECT id, email FROM "user" WHERE email = 'you@example
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-must be in the migration for that table implementation.
+must be in the migration file for that table implementation. That is I should add the sql above to the migration file generated. Note in this case I added it to the waitlist migration file.
 
 <!--
 1. create new firebase key, delete old key from pc and google drive, use new key and backup it to google drive ✅
